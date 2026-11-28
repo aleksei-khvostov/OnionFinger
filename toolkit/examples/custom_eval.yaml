@@ -1,0 +1,30 @@
+# TEMPLATE ONLY: this file is not a ready-to-run demonstration.
+# Copy to own_eval.yaml, replace BOTH placeholder paths, and set all model
+# settings to the actual values recorded with your trusted checkpoint.
+# Workflow A's demo generator creates a separate runnable demo/config.yaml.
+# Relative paths resolve beside your YAML, not the shell working directory.
+checkpoint: ./REPLACE_WITH_YOUR_CHECKPOINT.pt
+
+model:
+  name: transformer
+  num_classes: 3
+  seq_len: 128
+  d_model: 32
+  nhead: 4
+  num_layers: 2
+  transformer_dropout: 0.0
+  subsample_seq_len: 64
+
+dataset:
+  format: numpy
+  data_dir: ./REPLACE_WITH_YOUR_TEST_DATA
+  seq_len: 128
+  batch_size: 8
+
+# Baseline is included automatically. No other transformation is supported.
+defense_eval:
+  defenses:
+    - name: front_padding
+      params:
+        pad_length: 16
+        pad_value: 0

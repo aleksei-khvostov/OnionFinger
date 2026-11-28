@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:onionfinger-eval:result:1.0",
+  "title": "OnionFinger evaluation result 1.0",
+  "description": "Fixed-checkpoint CPU results on caller-owned numeric direction arrays. Demonstration results are not scientific performance evidence.",
+  "type": "object",
+  "required": ["schema_version", "tool", "device", "demonstration_only", "num_test_traces", "seq_len", "model_name", "subsample_step", "effective_seq_len", "results", "provenance"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"const": "onionfinger-eval"},
+        "version": {"const": "0.1.0"}
+      },
+      "additionalProperties": false
+    },
+    "device": {"const": "cpu"},
+    "demonstration_only": {"type": "boolean"},
+    "num_test_traces": {"type": "integer", "minimum": 1},
+    "seq_len": {"type": "integer", "minimum": 1},
+    "model_name": {"const": "transformer"},
+    "subsample_step": {"type": "integer", "minimum": 1},
+    "effective_seq_len": {"type": "integer", "minimum": 1},
+    "results": {
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{"$ref": "#/$defs/baseline"}],
+      "items": {"$ref": "#/$defs/frontPadding"}
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["code", "configuration", "checkpoint", "dataset", "environment"],
+      "properties": {
+        "code": {
+          "type": "object",
+          "required": ["sha256", "files"],
+          "properties": {
+            "sha256": {"$ref": "#/$defs/sha256"},
+            "files": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {"pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+\\.py$"},
+              "additionalProperties": {"$ref": "#/$defs/sha256"}
+            }
+          },
+          "additionalProperties": false
+        },
+        "configuration": {"$ref": "#/$defs/fileIdentity"},
+        "checkpoint": {"$ref": "#/$defs/fileIdentity"},
+        "dataset": {
+          "type": "object",
+          "required": ["X_test", "y_test"],
+          "properties": {
+            "X_test": {"$ref": "#/$defs/fileIdentity"},
+            "y_test": {"$ref": "#/$defs/fileIdentity"}
+          },
+          "additionalProperties": false
+        },
+        "environment": {
+          "type": "object",
+          "required": ["python", "numpy", "torch", "pyyaml"],
+          "properties": {
+            "python": {"type": "string", "minLength": 1},
+            "numpy": {"type": "string", "minLength": 1},
+            "torch": {"type": "string", "minLength": 1},
+            "pyyaml": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "fileIdentity": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "additionalProperties": false
+    },
+    "metrics": {
+      "type": "object",
+      "required": ["transform", "params", "correct", "total", "accuracy", "loss", "accuracy_drop_pp", "mean_added_positions_before_crop"],
+      "properties": {
+        "transform": {"enum": ["baseline", "front_padding"]},
+        "params": {"type": "object"},
+        "correct": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 1},
+        "accuracy": {"type": "number", "minimum": 0, "maximum": 1},
+        "loss": {"type": "number", "minimum": 0},
+        "accuracy_drop_pp": {"type": "number", "minimum": -100, "maximum": 100},
+        "mean_added_positions_before_crop": {"type": "number", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "baseline": {
+      "allOf": [
+        {"$ref": "#/$defs/metrics"},
+        {"properties": {"transform": {"const": "baseline"}, "params": {"type": "object", "maxProperties": 0}, "accuracy_drop_pp": {"const": 0}, "mean_added_positions_before_crop": {"const": 0}}}
+      ]
+    },
+    "frontPadding": {
+      "allOf": [
+        {"$ref": "#/$defs/metrics"},
+        {"properties": {
+          "transform": {"const": "front_padding"},
+          "params": {
+            "type": "object",
+            "required": ["pad_length", "pad_value"],
+            "properties": {
+              "pad_length": {"type": "integer", "minimum": 0},
+              "pad_value": {"enum": [-1, 0, 1]}
+            },
+            "additionalProperties": false
+          }
+        }}
+      ]
+    }
+  }
+}
