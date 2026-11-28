@@ -22,25 +22,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      WORK: ${{ runner.temp }}/onionfinger-g05a
       ARCHIVE_URL: https://github.com/aleksei-khvostov/OnionFinger/releases/download/v0.1.0/OnionFinger-0.1.0-source.zip
       ARCHIVE_SHA256: 1ac1fa15d6ddec9dcb911ade8a37f6deb9e159b3bf41ef6805b32d1ee22b5401
       ARCHIVE_BYTES: "27260"
       PYTORCH_CPU_INDEX: https://download.pytorch.org/whl/cpu
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PIP_NO_CACHE_DIR: "1"
-      RUNNER_OS_NAME: ${{ runner.os }}
-      RUNNER_ARCH_NAME: ${{ runner.arch }}
       RUNNER_LABEL: ubuntu-24.04
     steps:
       - name: Record runner identity and refuse a non-x64 machine
         run: |
           set -euo pipefail
+          # runner.* is not available in a job env block. Use the runner's own variables.
+          WORK="${RUNNER_TEMP}/onionfinger-g05a"
+          echo "WORK=${WORK}" >> "$GITHUB_ENV"
           mkdir -p "$WORK/logs"
           {
             echo "runner_label=$RUNNER_LABEL"
-            echo "runner_os=$RUNNER_OS_NAME"
-            echo "runner_arch=$RUNNER_ARCH_NAME"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
             uname -a
             getconf GNU_LIBC_VERSION
             cat /etc/os-release
@@ -49,8 +49,8 @@ jobs:
             df -h
             nproc
           } | tee "$WORK/logs/runner.txt"
-          test "$RUNNER_OS_NAME" = "Linux"
-          test "$RUNNER_ARCH_NAME" = "X64"
+          test "$RUNNER_OS" = "Linux"
+          test "$RUNNER_ARCH" = "X64"
           test "$(uname -m)" = "x86_64"
           glibc="$(getconf GNU_LIBC_VERSION | awk '{print $2}')"
           major="${glibc%%.*}"
@@ -108,9 +108,9 @@ jobs:
 
       - name: Inspect documented PyPI resolution without installing it
         id: resolve
-        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
         run: |
           set -euo pipefail
+          cd "$WORK/src/onionfinger-0.1.0"
           used_bytes() { df -B1 --output=used / | awk 'NR==2 {print $1}'; }
           python -m venv "$WORK/venv-dry"
           "$WORK/venv-dry/bin/python" -m pip --version | tee "$WORK/logs/pip-version.txt"
@@ -185,9 +185,9 @@ jobs:
 
       - name: Install the documented requirements when PyPI did not select CUDA
         if: steps.resolve.outputs.cpu_index == 'no'
-        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
         run: |
           set -euo pipefail
+          cd "$WORK/src/onionfinger-0.1.0"
           python -m venv "$WORK/venv-cpu"
           "$WORK/venv-cpu/bin/python" -m pip install --only-binary=:all: -r requirements-cpu.txt \
             | tee "$WORK/logs/install-requirements-cpu.txt"
@@ -195,9 +195,9 @@ jobs:
             | tee "$WORK/logs/install-jsonschema.txt"
 
       - name: Record dependency versions and refuse a CUDA or NVIDIA install
-        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
         run: |
           set -euo pipefail
+          cd "$WORK/src/onionfinger-0.1.0"
           "$WORK/venv-cpu/bin/python" -m pip freeze | tee "$WORK/logs/pip-freeze.txt"
           "$WORK/venv-cpu/bin/python" - <<'PY' | tee "$WORK/logs/torch-provenance.txt"
           import importlib.metadata as metadata
@@ -241,9 +241,9 @@ jobs:
           } | tee "$WORK/logs/resources-after-install.txt"
 
       - name: Run documented help and the synthetic quickstart
-        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
         run: |
           set -euo pipefail
+          cd "$WORK/src/onionfinger-0.1.0"
           test -x /usr/bin/time
           "$WORK/venv-cpu/bin/python" evaluate_defenses.py --help | tee "$WORK/logs/help-evaluate.txt"
           "$WORK/venv-cpu/bin/python" generate_demo.py --help | tee "$WORK/logs/help-generate.txt"
@@ -289,9 +289,9 @@ jobs:
           PY
 
       - name: Run all 17 acceptance tests together
-        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
         run: |
           set -euo pipefail
+          cd "$WORK/src/onionfinger-0.1.0"
           set -o pipefail
           /usr/bin/time -v -o "$WORK/logs/unittest.time" \
             "$WORK/venv-cpu/bin/python" -m unittest discover -s tests -v 2>&1 | tee "$WORK/logs/unittest.log"
