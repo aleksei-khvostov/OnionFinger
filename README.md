@@ -2,6 +2,8 @@
 
 OnionFinger measures how offline changes to Tor traffic direction arrays affect a fixed website classifier. This release records a CPU verification of one preserved Transformer checkpoint on 4,000 reconstructed test rows from Rimmer et al.'s historical closed-world archive of clearnet visits through Tor.
 
+Current install instructions for the version 0.1.0 CPU evaluation toolkit are in [toolkit/README.md](toolkit/README.md). They cover the verified macOS arm64 configuration and one Ubuntu 24.04.5 x86-64 CPU configuration. The [v0.1.0 release archive](https://github.com/aleksei-khvostov/OnionFinger/releases/tag/v0.1.0) still contains the original toolkit README. The newer instructions apply to that unchanged released code.
+
 ## Verified results
 
 | Evaluation condition | Correct / total | Top-1 accuracy |

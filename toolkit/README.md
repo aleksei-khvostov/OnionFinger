@@ -6,7 +6,22 @@ The scope is CPU inference with the existing Transformer architecture. No traini
 
 ## Install
 
-Run from the directory containing this README and `evaluate_defenses.py`: `toolkit/` in the repository, or the toolkit directory extracted from the release archive. The verified environment is **CPython 3.13.5 on macOS arm64, CPU**. Linux, Windows, and other Python versions are **untested**.
+Run from the directory containing this README and `evaluate_defenses.py`: `toolkit/` in the repository, or the toolkit directory extracted from the release archive.
+
+### Verified configurations
+
+- **macOS arm64, CPython 3.13.5, CPU, PyTorch 2.12.0.** This is the previously documented verified environment. Its install command is `python -m pip install -r requirements-cpu.txt`.
+- **Ubuntu 24.04.5 x86-64, CPython 3.13.5, CPU, PyTorch 2.12.0+cpu.** One GitHub-hosted `ubuntu-24.04` runner, Ubuntu 24.04.5 LTS with glibc 2.39, completed the synthetic quickstart and all 17 acceptance tests. Public log: [Actions run 46104825649](https://github.com/aleksei-khvostov/OnionFinger/actions/runs/46104825649). This is the only verified Linux configuration. It is not universal Linux support and not an independent human reproduction.
+
+Windows and other Python versions remain **untested**.
+
+The published archive [OnionFinger-0.1.0-source.zip](https://github.com/aleksei-khvostov/OnionFinger/releases/download/v0.1.0/OnionFinger-0.1.0-source.zip) (tag [v0.1.0](https://github.com/aleksei-khvostov/OnionFinger/releases/tag/v0.1.0), SHA-256 `1ac1fa15d6ddec9dcb911ade8a37f6deb9e159b3bf41ef6805b32d1ee22b5401`) contains the original copy of this README. That copy says Linux is untested. The text on this page is newer documentation for the same released code. The archive, release assets, dependency pins, and `v0.1.0` tag were not changed. After extracting the archive, use the commands on this page rather than the archive's Install and Core verification sections.
+
+Dependencies stay pinned to NumPy 2.4.5, PyTorch 2.12.0, and PyYAML 6.0.4. Dependency acquisition needs network access and package availability. Both workflows below run offline afterward, without credentials or external model access.
+
+### macOS arm64
+
+On this configuration, `requirements-cpu.txt` installs the pinned `torch==2.12.0` wheel from PyPI. That is the macOS CPU wheel used by the documented macOS environment.
 
 ```sh
 python3.13 -m venv .venv
@@ -16,7 +31,26 @@ python evaluate_defenses.py --help
 python generate_demo.py --help
 ```
 
-Dependencies are pinned to NumPy 2.4.5, PyTorch 2.12.0, and PyYAML 6.0.4. Dependency acquisition needs network access/package availability. Both workflows below run offline afterward, without credentials or external model access.
+### Ubuntu 24.04 x86-64
+
+Do not use `python -m pip install -r requirements-cpu.txt` for this configuration. On the verified runner, a dry-run of that command selected the default PyPI `torch==2.12.0` manylinux wheel and its CUDA 13, NVIDIA, and Triton dependencies. That set was not installed.
+
+The pin in `requirements-cpu.txt` stays `torch==2.12.0` because that specifier matches the macOS wheel. The official CPU-only Linux wheel is a different file, `torch==2.12.0+cpu`, from the PyTorch CPU index. The local version `+cpu` does not satisfy `torch==2.12.0`, so the requirements file is not pointed at that index and the pin is not changed.
+
+The two `python -m pip install` commands below are the commands that passed. The job ran them with `python` after selecting CPython 3.13.5. `python3.13` is that interpreter.
+
+```sh
+python3.13 -m venv .venv
+. .venv/bin/activate
+python -m pip install --only-binary=:all: "numpy==2.4.5" "PyYAML==6.0.4"
+python -m pip install --only-binary=:all: "torch==2.12.0+cpu" \
+  --index-url https://download.pytorch.org/whl/cpu \
+  --extra-index-url https://pypi.org/simple
+python evaluate_defenses.py --help
+python generate_demo.py --help
+```
+
+Do not run `python -m pip install -r requirements-cpu.txt` or `python -m pip install -r requirements-dev.txt` after this. `requirements-dev.txt` includes `requirements-cpu.txt`. Either command requests `torch==2.12.0` and can replace `2.12.0+cpu` with the default PyPI wheel.
 
 ## Workflow A: first-run demonstration
 
@@ -145,12 +179,21 @@ The toolkit has no training, automatic checkpoint conversion, adaptive/open-worl
 
 ## Core verification
 
+Tests create only new numeric fixtures and untrained checkpoints. They cover the real CLI, CPU enforcement, input/checkpoint rejection, independent metric and prefix checks, schema/provenance and preservation of existing outputs. Fixture byte repeatability is verified within the tested environment and pinned versions; it is not a scientific reproducibility claim.
+
+On macOS, `requirements-dev.txt` includes `requirements-cpu.txt` and matches the installed `torch==2.12.0` wheel:
+
 ```sh
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-Tests create only new numeric fixtures and untrained checkpoints. They cover the real CLI, CPU enforcement, input/checkpoint rejection, independent metric and prefix checks, schema/provenance and preservation of existing outputs. Fixture byte repeatability is verified within the tested environment and pinned versions; it is not a scientific reproducibility claim.
+On the verified Ubuntu configuration, do not install `requirements-dev.txt`. That file requests `torch==2.12.0` and can replace the CPU wheel. Install only its additional test dependency, `jsonschema==4.26.0`. This is the separate install the Ubuntu run used, and all 17 tests passed in one `unittest` process:
+
+```sh
+python -m pip install --only-binary=:all: "jsonschema==4.26.0"
+python -m unittest discover -s tests -v
+```
 
 ## License and source identity
 
