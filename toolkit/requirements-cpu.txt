@@ -1,0 +1,5 @@
+# Verified minimal runtime on CPython 3.13.5 / macOS arm64, CPU only.
+# Torch is always forced to CPU by the evaluator. No GPU runtime is required.
+numpy==2.4.5
+torch==2.12.0
+PyYAML==6.0.4

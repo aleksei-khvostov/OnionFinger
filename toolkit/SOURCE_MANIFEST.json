@@ -1,0 +1,80 @@
+{
+  "release": {
+    "name": "onionfinger-eval",
+    "version": "0.1.0",
+    "result_schema": "1.0",
+    "contents_sha256": "871abee62c40a6ca3e669aeb1bc53b29c984d5fedfceb13a665d884a355fac66",
+    "identity_rule": "SHA256 of UTF-8 canonical JSON file map (sort_keys=True, compact separators). SOURCE_MANIFEST.json excluded from its own identity.",
+    "files": {
+      ".gitignore": "4d12e6ad85e8e1fd9632da7b5b3cd5dda45a39f5a362b37ad9819f9b4a411c2e",
+      "LICENSE": "2dc3af628ad3dd112c206c0a0652688cd77e94738f65ab7839996ef6a48f8ea1",
+      "README.md": "3b912a2cc4646bb6df2d33a9b84158ad4e4bcdf95f96ebe6ab7c91df842b6171",
+      "evaluate_defenses.py": "d63d07bd04a1fc606cfab622f6f838b71f61c3154c58af9c3d8744a4b5ec52ee",
+      "examples/custom_eval.yaml": "ffe5baf42288a4f7d80be901f5f31831be8d2bd9678247f911ca2c7886de1554",
+      "generate_demo.py": "8d8bf5b54ec3fa7f92d281d1aefc0dc29f7cc3b829802a6c1baef58094e819c8",
+      "onionfinger/__init__.py": "fca02327a69001f22d5d9d483ee0ad4391e95d2a011aa13163941a32810762d7",
+      "onionfinger/engine.py": "efa46e2d01dbce0e40d66de07193690a9060ad32e32251e43f594af524867399",
+      "onionfinger/model.py": "ad038b42984e5fa485dfc89cd728a639bc69cd2aab653be15d9e72845557b03b",
+      "requirements-cpu.txt": "a7165b858131614fdfdaa66fd164e3ed09544ddb01c7e991b863e1bc165e9a33",
+      "requirements-dev.txt": "d02f5dabd56e3a547ac28bb955cde6aeb8f7409c23720c9dc8ebeebce4171a93",
+      "schemas/result-v1.schema.json": "300f492ba1c91bfdc3c64bbaf3e4c5d302688e64067866793ba339efee701498",
+      "tests/__init__.py": "1dfa05b5b3c5523477da70baf908c1c34b57cb0f970254f258dad6fca841b25e",
+      "tests/test_acceptance.py": "cc8071b3f84797b220508d956e256f6702fd0b9de6b1fde74ff68d21e1cb9230"
+    }
+  },
+  "lineage": {
+    "accepted_predecessor": "onionfinger-eval 0.1.0rc1",
+    "predecessor_contents_sha256": "166cfe6093adddde381f7dbbf8a4514089d125bd94d24f53787b22915cd111d3",
+    "predecessor_manifest_sha256": "ddd7ffc2105fdb3bbda85a91c0b838765e6d462fa58beea183887b68eea5d7ae",
+    "legacy_source_head": "eebce31ba197558bca42e7c0bb97900ef66b166d",
+    "legacy_source_state": "Existing working-tree source slice identified by the per-file hashes below; not a claim that all of it was published at that commit.",
+    "legacy_source_origins": [
+      {
+        "path": "evaluate_defenses.py",
+        "sha256": "b2d0273185203ea1010cdbdf0aee659969d223b18cd820987b7987a64b2d89c7"
+      },
+      {
+        "path": "src/onionfinger/models/transformer_fingerprinting.py",
+        "sha256": "ad038b42984e5fa485dfc89cd728a639bc69cd2aab653be15d9e72845557b03b"
+      },
+      {
+        "path": "src/onionfinger/trainer.py",
+        "sha256": "e9ce16ee43509a99273a30e53f834e797d8fc3fcefff23c41bff3d6eae5d94b9"
+      },
+      {
+        "path": "src/onionfinger/dataset.py",
+        "sha256": "ea5def9bc1f84a2d714df73287389589c20360c4648bf69298956c42b4f6e4f9"
+      },
+      {
+        "path": "src/onionfinger/defenses/transforms.py",
+        "sha256": "1f4bd8e87c6c8000a0ca659761294ceb214e0e46b7bd83bc5bcbbf9b016c8291"
+      },
+      {
+        "path": "LICENSE",
+        "sha256": "2dc3af628ad3dd112c206c0a0652688cd77e94738f65ab7839996ef6a48f8ea1"
+      }
+    ],
+    "adaptation": {
+      "model.py": "TransformerFingerprintingModel and PositionalEncoding copied byte-for-byte; no architecture changes.",
+      "engine.py": "Adapted evaluate_defenses.py; extracted trainer.evaluate sample-weighted math, dataset.load_raw_test_data numeric branch, and transforms.front_padding/normalize_length prefix/crop math only. No original package initializer or legacy loader imported.",
+      "new_files": "CLI boundary, strict validation/provenance/report schema, synthetic generator, example config, tests and user documentation."
+    },
+    "promotion_changes": [
+      "README.md",
+      "examples/custom_eval.yaml",
+      "onionfinger/__init__.py",
+      "schemas/result-v1.schema.json"
+    ]
+  },
+  "license": {
+    "spdx": "MIT",
+    "copyright": "Copyright (c) 2026 OnionFinger contributors",
+    "notice_sha256": "2dc3af628ad3dd112c206c0a0652688cd77e94738f65ab7839996ef6a48f8ea1",
+    "scope": "Project source code. User inputs and third-party works retain their own terms."
+  },
+  "scope": {
+    "included": "CPU-only existing Transformer; trusted compatible state_dict checkpoints; numeric dedicated NumPy test files; baseline/front-padding; deterministic demonstration generator.",
+    "excluded": "Historical datasets, checkpoints, class labels, empirical results and external artifacts; CNN/training/legacy loaders and other transformations.",
+    "historical_replay": "Separate from https://github.com/aleksei-khvostov/OnionFinger/tree/dd7b5bd11f106fd0e21faa3355e586d8d3a31fb2"
+  }
+}
