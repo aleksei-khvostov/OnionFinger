@@ -1,0 +1,306 @@
+# Manual check of the published v0.1.0 source archive. This file is not part of that tag.
+# It downloads the archive and checks its SHA-256 before extraction.
+# workflow_dispatch only. Do not add a push, pull_request, or schedule trigger.
+# Do not retag v0.1.0 and do not treat a repository checkout as the code under test.
+
+name: Linux x86-64 CPU acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  # No artifact is stored, so no Actions write scope is granted.
+  contents: none
+
+concurrency:
+  group: onionfinger-linux-cpu-acceptance
+  cancel-in-progress: false
+
+jobs:
+  ubuntu-24-04-x64:
+    name: Ubuntu 24.04 x86-64 CPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WORK: ${{ runner.temp }}/onionfinger-g05a
+      ARCHIVE_URL: https://github.com/aleksei-khvostov/OnionFinger/releases/download/v0.1.0/OnionFinger-0.1.0-source.zip
+      ARCHIVE_SHA256: 1ac1fa15d6ddec9dcb911ade8a37f6deb9e159b3bf41ef6805b32d1ee22b5401
+      ARCHIVE_BYTES: "27260"
+      PYTORCH_CPU_INDEX: https://download.pytorch.org/whl/cpu
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_NO_CACHE_DIR: "1"
+      RUNNER_OS_NAME: ${{ runner.os }}
+      RUNNER_ARCH_NAME: ${{ runner.arch }}
+      RUNNER_LABEL: ubuntu-24.04
+    steps:
+      - name: Record runner identity and refuse a non-x64 machine
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK/logs"
+          {
+            echo "runner_label=$RUNNER_LABEL"
+            echo "runner_os=$RUNNER_OS_NAME"
+            echo "runner_arch=$RUNNER_ARCH_NAME"
+            uname -a
+            getconf GNU_LIBC_VERSION
+            cat /etc/os-release
+            lscpu
+            free -h
+            df -h
+            nproc
+          } | tee "$WORK/logs/runner.txt"
+          test "$RUNNER_OS_NAME" = "Linux"
+          test "$RUNNER_ARCH_NAME" = "X64"
+          test "$(uname -m)" = "x86_64"
+          glibc="$(getconf GNU_LIBC_VERSION | awk '{print $2}')"
+          major="${glibc%%.*}"
+          minor="${glibc#*.}"
+          minor="${minor%%.*}"
+          if (( major < 2 || (major == 2 && minor < 28) )); then
+            echo "glibc $glibc is older than the manylinux_2_28 baseline" >&2
+            exit 1
+          fi
+
+      - name: Set up CPython 3.13.5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.5"
+          architecture: "x64"
+          check-latest: false
+
+      - name: Assert the interpreter is CPython 3.13.5 x86-64
+        run: |
+          set -euo pipefail
+          python -V | tee "$WORK/logs/python-version.txt"
+          python - <<'PY' | tee -a "$WORK/logs/python-version.txt"
+          import platform
+          import sys
+          print(sys.version)
+          print(platform.platform())
+          print(platform.machine())
+          version = sys.version.split()[0]
+          if version != "3.13.5" or platform.python_implementation() != "CPython":
+              raise SystemExit(f"unexpected interpreter: {sys.version}")
+          if platform.machine() != "x86_64":
+              raise SystemExit(f"unexpected machine: {platform.machine()}")
+          PY
+
+      - name: Download the published archive and verify SHA-256 before extraction
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 --output "$WORK/OnionFinger-0.1.0-source.zip" "$ARCHIVE_URL"
+          echo "${ARCHIVE_SHA256}  ${WORK}/OnionFinger-0.1.0-source.zip" | sha256sum -c -
+          bytes="$(wc -c < "$WORK/OnionFinger-0.1.0-source.zip" | tr -d ' ')"
+          {
+            echo "bytes=$bytes"
+            echo "sha256=$ARCHIVE_SHA256"
+          } | tee "$WORK/logs/archive.txt"
+          test "$bytes" = "$ARCHIVE_BYTES"
+          rm -rf "$WORK/src"
+          mkdir -p "$WORK/src"
+          unzip -q "$WORK/OnionFinger-0.1.0-source.zip" -d "$WORK/src"
+          test -f "$WORK/src/onionfinger-0.1.0/evaluate_defenses.py"
+          test -f "$WORK/src/onionfinger-0.1.0/generate_demo.py"
+          test -f "$WORK/src/onionfinger-0.1.0/requirements-cpu.txt"
+          test -f "$WORK/src/onionfinger-0.1.0/requirements-dev.txt"
+          test -f "$WORK/src/onionfinger-0.1.0/tests/test_acceptance.py"
+          test -f "$WORK/src/onionfinger-0.1.0/schemas/result-v1.schema.json"
+
+      - name: Inspect documented PyPI resolution without installing it
+        id: resolve
+        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
+        run: |
+          set -euo pipefail
+          used_bytes() { df -B1 --output=used / | awk 'NR==2 {print $1}'; }
+          python -m venv "$WORK/venv-dry"
+          "$WORK/venv-dry/bin/python" -m pip --version | tee "$WORK/logs/pip-version.txt"
+          before="$(used_bytes)"
+          "$WORK/venv-dry/bin/python" -m pip install --dry-run --only-binary=:all: \
+            --report "$WORK/logs/pypi-requirements-cpu.json" \
+            -r requirements-cpu.txt | tee "$WORK/logs/pypi-requirements-cpu.txt"
+          "$WORK/venv-dry/bin/python" -m pip install --dry-run --only-binary=:all: \
+            --report "$WORK/logs/pypi-requirements-dev.json" \
+            -r requirements-dev.txt | tee "$WORK/logs/pypi-requirements-dev.txt"
+          after="$(used_bytes)"
+          growth="$((after - before))"
+          echo "dry_run_disk_growth_bytes=$growth" | tee "$WORK/logs/dry-run-disk.txt"
+          echo "----- pypi-requirements-cpu.json -----"
+          cat "$WORK/logs/pypi-requirements-cpu.json"
+          echo "----- pypi-requirements-dev.json -----"
+          cat "$WORK/logs/pypi-requirements-dev.json"
+          if (( growth > 100 * 1024 * 1024 )); then
+            echo "dry-run retained more than 100 MiB; refusing to continue" >&2
+            exit 1
+          fi
+          "$WORK/venv-dry/bin/python" - "$WORK/logs/pypi-requirements-cpu.json" "$WORK/logs/cpu-index.txt" <<'PY'
+          import json
+          import sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = report.get("install")
+          if not isinstance(rows, list) or not rows:
+              raise SystemExit("dry-run report has no install set")
+          markers = ("nvidia", "cuda", "triton", "cudnn", "nccl", "nvjitlink", "cublas", "cusparse")
+          saw_torch = False
+          needs_cpu_index = False
+          for item in rows:
+              metadata = item.get("metadata") or {}
+              name = str(metadata.get("name") or "").lower()
+              version = str(metadata.get("version") or "")
+              url = str((item.get("download_info") or {}).get("url") or "")
+              print(f"{name}=={version} {url}")
+              if name == "torch":
+                  saw_torch = True
+                  if "+cpu" not in version:
+                      needs_cpu_index = True
+              if any(marker in name for marker in markers):
+                  needs_cpu_index = True
+          if not saw_torch:
+              raise SystemExit("dry-run did not select torch")
+          decision = "yes" if needs_cpu_index else "no"
+          open(sys.argv[2], "w", encoding="utf-8").write(decision + "\n")
+          print(f"needs_cpu_index={decision}")
+          PY
+          decision="$(tr -d '[:space:]' < "$WORK/logs/cpu-index.txt")"
+          case "$decision" in
+            yes|no) ;;
+            *) echo "unrecognized resolution decision: $decision" >&2; exit 1 ;;
+          esac
+          echo "cpu_index=$decision" >> "$GITHUB_OUTPUT"
+
+      - name: Install NumPy, PyYAML, and the official PyTorch CPU wheel
+        if: steps.resolve.outputs.cpu_index == 'yes'
+        run: |
+          set -euo pipefail
+          python -m venv "$WORK/venv-cpu"
+          "$WORK/venv-cpu/bin/python" -m pip install --only-binary=:all: "numpy==2.4.5" "PyYAML==6.0.4" \
+            | tee "$WORK/logs/install-numpy-pyyaml.txt"
+          "$WORK/venv-cpu/bin/python" -m pip install --only-binary=:all: "torch==2.12.0+cpu" \
+            --index-url "$PYTORCH_CPU_INDEX" \
+            --extra-index-url https://pypi.org/simple \
+            | tee "$WORK/logs/install-torch-cpu.txt"
+          # requirements-dev.txt includes requirements-cpu.txt. Installing that
+          # file would request torch==2.12.0 and can replace this +cpu wheel.
+          "$WORK/venv-cpu/bin/python" -m pip install --only-binary=:all: "jsonschema==4.26.0" \
+            | tee "$WORK/logs/install-jsonschema.txt"
+
+      - name: Install the documented requirements when PyPI did not select CUDA
+        if: steps.resolve.outputs.cpu_index == 'no'
+        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
+        run: |
+          set -euo pipefail
+          python -m venv "$WORK/venv-cpu"
+          "$WORK/venv-cpu/bin/python" -m pip install --only-binary=:all: -r requirements-cpu.txt \
+            | tee "$WORK/logs/install-requirements-cpu.txt"
+          "$WORK/venv-cpu/bin/python" -m pip install --only-binary=:all: "jsonschema==4.26.0" \
+            | tee "$WORK/logs/install-jsonschema.txt"
+
+      - name: Record dependency versions and refuse a CUDA or NVIDIA install
+        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
+        run: |
+          set -euo pipefail
+          "$WORK/venv-cpu/bin/python" -m pip freeze | tee "$WORK/logs/pip-freeze.txt"
+          "$WORK/venv-cpu/bin/python" - <<'PY' | tee "$WORK/logs/torch-provenance.txt"
+          import importlib.metadata as metadata
+          import os
+          from pathlib import Path
+          import torch
+          decision = Path(os.environ["WORK"], "logs", "cpu-index.txt").read_text(encoding="utf-8").strip()
+          print("needs_cpu_index", decision)
+          print("torch", torch.__version__)
+          print("torch_file", torch.__file__)
+          print("cuda_available", torch.cuda.is_available())
+          print("cuda_version", torch.version.cuda)
+          names = sorted((dist.metadata["Name"] or "") for dist in metadata.distributions())
+          banned = [
+              name for name in names
+              if any(marker in name.lower() for marker in ("nvidia", "cuda", "triton", "cudnn", "nccl"))
+          ]
+          print("banned", banned)
+          if banned:
+              raise SystemExit("CUDA, NVIDIA, or Triton packages were installed")
+          if torch.cuda.is_available():
+              raise SystemExit("torch.cuda.is_available() is true")
+          if decision == "yes":
+              if not torch.__version__.startswith("2.12.0+cpu") or torch.version.cuda is not None:
+                  raise SystemExit(f"expected the CPU wheel, found {torch.__version__} cuda={torch.version.cuda}")
+          elif torch.__version__ != "2.12.0":
+              raise SystemExit(f"expected PyPI torch 2.12.0, found {torch.__version__}")
+          numpy_version = metadata.version("numpy")
+          pyyaml_version = metadata.version("PyYAML")
+          jsonschema_version = metadata.version("jsonschema")
+          print("numpy", numpy_version)
+          print("pyyaml", pyyaml_version)
+          print("jsonschema", jsonschema_version)
+          if (numpy_version, pyyaml_version, jsonschema_version) != ("2.4.5", "6.0.4", "4.26.0"):
+              raise SystemExit("dependency pins did not match 2.4.5, 6.0.4, and 4.26.0")
+          PY
+          {
+            echo "after_install"
+            free -h
+            df -h
+          } | tee "$WORK/logs/resources-after-install.txt"
+
+      - name: Run documented help and the synthetic quickstart
+        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/time
+          "$WORK/venv-cpu/bin/python" evaluate_defenses.py --help | tee "$WORK/logs/help-evaluate.txt"
+          "$WORK/venv-cpu/bin/python" generate_demo.py --help | tee "$WORK/logs/help-generate.txt"
+          /usr/bin/time -v -o "$WORK/logs/generate-demo.time" \
+            "$WORK/venv-cpu/bin/python" generate_demo.py --output-dir demo
+          echo "----- generate-demo.time -----"
+          cat "$WORK/logs/generate-demo.time"
+          /usr/bin/time -v -o "$WORK/logs/evaluate.time" \
+            "$WORK/venv-cpu/bin/python" evaluate_defenses.py --config demo/config.yaml --output-dir demo-results
+          echo "----- evaluate.time -----"
+          cat "$WORK/logs/evaluate.time"
+          echo "----- defense_results.json -----"
+          cat demo-results/defense_results.json
+          cp demo-results/defense_results.json demo-results/defense_results.md "$WORK/logs/"
+          "$WORK/venv-cpu/bin/python" - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import jsonschema
+          root = Path.cwd()
+          result = json.loads((root / "demo-results" / "defense_results.json").read_text(encoding="utf-8"))
+          schema = json.loads((root / "schemas" / "result-v1.schema.json").read_text(encoding="utf-8"))
+          jsonschema.validate(result, schema)
+          decision = Path(os.environ["WORK"], "logs", "cpu-index.txt").read_text(encoding="utf-8").strip()
+          environment = result["provenance"]["environment"]
+          if result["schema_version"] != "1.0":
+              raise SystemExit(result["schema_version"])
+          if result["tool"] != {"name": "onionfinger-eval", "version": "0.1.0"}:
+              raise SystemExit(result["tool"])
+          if result["device"] != "cpu" or result["demonstration_only"] is not True:
+              raise SystemExit("quickstart did not report CPU demonstration execution")
+          if environment["python"] != "3.13.5" or environment["numpy"] != "2.4.5" or environment["pyyaml"] != "6.0.4":
+              raise SystemExit(environment)
+          torch_version = environment["torch"]
+          if decision == "yes" and not str(torch_version).startswith("2.12.0+cpu"):
+              raise SystemExit(environment)
+          if decision == "no" and torch_version != "2.12.0":
+              raise SystemExit(environment)
+          transforms = {row["transform"] for row in result["results"]}
+          if transforms != {"baseline", "front_padding"}:
+              raise SystemExit(transforms)
+          print("quickstart_ok", result["device"], result["demonstration_only"], environment)
+          PY
+
+      - name: Run all 17 acceptance tests together
+        working-directory: ${{ runner.temp }}/onionfinger-g05a/src/onionfinger-0.1.0
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          /usr/bin/time -v -o "$WORK/logs/unittest.time" \
+            "$WORK/venv-cpu/bin/python" -m unittest discover -s tests -v 2>&1 | tee "$WORK/logs/unittest.log"
+          echo "----- unittest.time -----"
+          cat "$WORK/logs/unittest.time"
+          grep -q '^Ran 17 tests in ' "$WORK/logs/unittest.log"
+          grep -q '^OK$' "$WORK/logs/unittest.log"
+          {
+            echo "after_tests"
+            free -h
+            df -h
+          } | tee "$WORK/logs/resources-after-tests.txt"
